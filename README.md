@@ -29,6 +29,12 @@ A source is a plain map of a JTS geometry under `:geometry` and a map under `:pr
 
 Each key in `:quantities` is the property to write and its quantity names the properties to read. They are usually the same name, and for a `ratio` they cannot be. All of them move in one pass: the index, the candidate queries and the intersection geometries are what the work is and none of them depends on the quantity. Measured 2026-12-22 over the Santa Cruz fixture, warmed, four quantities in one call cost 1.02 times one quantity where the same four as separate calls cost 4.0 times one.
 
+## Install
+
+```clojure
+com.dcj/areal {:mvn/version "0.1.0"}
+```
+
 ## A quantity has a kind
 
 Population is *extensive*: it sums over area, so half a tract holds about half of it. Average income is not. Multiplying a mean by an area fraction gives a number with no referent, and nothing downstream can tell.

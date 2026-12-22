@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 
 Notable changes to [`com.dcj/areal`](https://clojars.org/com.dcj/areal). The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project is pre-1.0, so a minor bump is the strongest compatibility signal available and is used for breaking changes.
 
-## [Unreleased]
+## [0.1.0] - 2026-12-22
 
 ### Added
 
