@@ -46,3 +46,19 @@ jobs:
 
       - name: Test
         run: clojure -M:test
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # The file set comes from git rather than from a list kept by hand, so a
+      # new document is linted without being added here and a renamed one does
+      # not silently stop being linted: markdownlint-cli2 answers "Linting: 0
+      # files" and exit 0 for a path that does not exist. The config is the
+      # repository's own .markdownlint-cli2.jsonc, which the tool loads from the
+      # working directory, so this runs the same rules a contributor gets.
+      - name: Lint Markdown
+        run: git ls-files -z '*.md' | xargs -0 npx --yes markdownlint-cli2@0.24.2
