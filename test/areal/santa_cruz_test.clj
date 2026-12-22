@@ -1,18 +1,20 @@
 (ns areal.santa-cruz-test
   "The end-to-end case: 2010 census-block population onto 25 H3 resolution-8 cells.
 
-  The fixture is real data, exported from geo-grid on 2026-12-22, and it is the
-  carve-out's evidence: geo-grid apportions these blocks onto these cells
-  already, under another name, and the figures it measured are in
-  test/resources/santa-cruz-25/cells.csv beside its own README.
+  The fixture is real data, exported on 2026-12-22 from the implementation this
+  library was carved out of, which apportioned these blocks onto these cells
+  already under one use's name. Its figures are in
+  test/resources/santa-cruz-25/cells.csv beside their own README.
 
-  IT CARRIES TWO TOTALS AND BOTH ARE RIGHT. geo-grid truncates each block's
-  contribution to a long before summing, so its figure is the sum of floors and
-  loses up to one person per contributing block. This library returns doubles
-  and leaves rounding to the caller, so the column it has to reproduce is the
-  exact one; the truncated column is reproduced by applying geo-grid's own
-  truncation to this library's per-source contributions, which is the shape the
-  adapter has to take if the swap is to be provably identical."
+  IT CARRIES TWO TOTALS AND BOTH ARE RIGHT, AND BOTH ARE PROPERTIES OF THE
+  FIXTURE. The per-block column truncates each contribution to a long before
+  summing, so it is a sum of floors and loses up to one person per contributing
+  block; the exact column is the same arithmetic without that truncation. This
+  library returns doubles and leaves rounding to the caller, so the exact
+  column is the one it reproduces. The per-block column is asserted here
+  because the arithmetic that produces it is worth pinning, and not because any
+  particular caller still rounds that way: what a consumer rounds, and when, is
+  its own decision and changes without this fixture changing."
   (:require [areal.check :as check]
             [areal.core :as areal]
             [areal.geometry :as geom]
@@ -48,8 +50,8 @@
     (testing (str "cell " (:h3/index cell))
       (is (helper/close-to? (-> result :properties :population) (:expected-exact cell) 5e-7)))))
 
-(deftest reproduces-geo-grids-figure-under-geo-grids-own-rounding
-  (testing "the sum of floors, which is what geo-grid computes, cell by cell"
+(deftest reproduces-the-per-block-truncated-column
+  (testing "the sum of floors, cell by cell: each contribution truncated before summing"
     (doseq [cell @cells]
       (let [g (:geometry cell)
             truncated (reduce (fn [acc source]
