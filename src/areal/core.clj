@@ -8,7 +8,7 @@
                                :jobs       (extensive :jobs)}})
       ;; => [{:geometry   <target>
       ;;      :properties {:population 1532.0 :jobs 210.0}
-      ;;      :areal/cover 1.0} ...]
+      ;;      :areal/cover {:population 1.0 :jobs 1.0}} ...]
 
   A QUANTITY HAS A KIND, AND THAT IS WHAT THIS LIBRARY IS FOR. A count sums
   over area, so an area share of it means something. An average does not, and
@@ -231,7 +231,11 @@
                 (= :scale on-partial-cover)                   (contributions hits (/ 1.0 cover))
                 :else                                         (contributions hits 1.0))]
     (-> target
-        (cond-> cover? (assoc :areal/cover cover))
+        ;; Merged rather than assoc'd, and keyed the way the values are keyed, so
+        ;; that apportioning a second source set onto these results adds its cover
+        ;; beside the first's instead of replacing it. A result is a target.
+        (cond-> cover? (update :areal/cover merge
+                               (zipmap (keys quantities) (repeat cover))))
         (update :properties
                 (fn [properties]
                   (reduce-kv (fn [acc k quantity]
@@ -295,7 +299,7 @@
                                :mean-income (ratio :aggregate-income :households)}})
       ;; => [{:geometry    <target>
       ;;      :properties  {:population 1532.0 :jobs 210.0 :mean-income 84000.0}
-      ;;      :areal/cover 1.0} ...]
+      ;;      :areal/cover {:population 1.0 :jobs 1.0 :mean-income 1.0}} ...]
 
   Options, in one map:
 
@@ -330,13 +334,22 @@
   to a whole person is right and truncating an apportioned income is not, and
   only the caller knows which it has.
 
-  EVERY RESULT CARRIES `:areal/cover`, the fraction of the target its sources
-  reached, because a value alone cannot be judged. A 0.0 means nobody lives
-  there when the cover is 1.0 and means nothing is known when the cover is 0.0,
-  and under `:scale` a value extrapolated from a cover of 1e-4 is a
-  thousandfold guess that looks exactly like an answer. It sits beside
-  `:properties` rather than in it, so `:properties` holds the quantities and
-  nothing else.
+  EVERY RESULT CARRIES `:areal/cover`, a map from each key in `:quantities` to
+  the fraction of the target the sources behind it reached, because a value
+  alone cannot be judged. A 0.0 means nobody lives there when the cover is 1.0
+  and means nothing is known when the cover is 0.0, and under `:scale` a value
+  extrapolated from a cover of 1e-4 is a thousandfold guess that looks exactly
+  like an answer.
+
+      (get-in result [:areal/cover :population])
+
+  A MAP RATHER THAN A NUMBER BECAUSE A RESULT IS A TARGET. Every quantity in
+  one call shares one weight table and therefore one cover, so the entries from
+  a single call are equal; apportioning a second source set onto these results
+  merges its own cover in beside them rather than replacing them, which is what
+  a single number did and what made the first pass's evidence disappear. It
+  sits beside `:properties` rather than in it, so `:properties` holds the
+  quantities and nothing else.
 
   AND IT IS MOST OF THE COST. The cover is the area of the UNION of a target's
   overlaps, which is one overlay per target on top of the intersections the

@@ -22,7 +22,7 @@ Areal interpolation in Clojure: move a quantity from the polygons that carry it 
                                :mean-income (areal/ratio :aggregate-income :households)}})
 ;; => [{:geometry    <target>
 ;;      :properties  {:population 1532.4 :jobs 210.0 :mean-income 84000.0}
-;;      :areal/cover 1.0} ...]
+;;      :areal/cover {:population 1.0 :jobs 1.0 :mean-income 1.0}} ...]
 ```
 
 A source is a plain map of a JTS geometry under `:geometry` and a map under `:properties`, which is what [`ovid`](https://github.com/willcohen/ovid)'s `Featurelike` extends a map to and what `geo.io/read-geojson` returns, so a feature you already hold is a source with no rename. A target is the same shape, and the apportioned quantities are merged into its `:properties`, where a source's came from, so a result is a source for the next apportionment. Targets come back in the order they arrived, carrying everything else they had.
@@ -57,7 +57,7 @@ The weighting is a parameter, so a scheme that reads an ancillary layer can be d
 
 `:on-partial-cover` chooses, because the method has no answer and only the caller knows the question. `:as-is` returns what the covered part holds. `:scale` extends the covered part's density over the whole target. `:nil` returns nil below `:min-cover`.
 
-Every result carries `:areal/cover`, the fraction of the target its sources reached, because a value cannot be judged without it: a 0.0 at cover 1.0 means nobody lives there, and a 0.0 at cover 0.0 means nothing is known. It sits beside `:properties` rather than in it, so `:properties` holds the quantities and nothing else.
+Every result carries `:areal/cover`, a map from each key in `:quantities` to the fraction of the target the sources behind it reached, because a value cannot be judged without it: a 0.0 at cover 1.0 means nobody lives there, and a 0.0 at cover 0.0 means nothing is known. A map rather than a number because a result is a target: apportioning a second source set onto these results merges its cover in beside the first's instead of replacing it. It sits beside `:properties` rather than in it, so `:properties` holds the quantities and nothing else.
 
 ## Over more targets than fit in memory
 

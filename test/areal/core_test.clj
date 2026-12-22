@@ -387,7 +387,7 @@
                             (areal/apportion (dissoc ok :sources))))
       (is (thrown-with-msg? clojure.lang.ExceptionInfo #":sources is required"
                             (areal/apportion (assoc ok :sources nil))))
-      (is (= [0.0] (map :areal/cover (areal/apportion (assoc ok :sources []))))))
+      (is (= [{:population 0.0}] (map :areal/cover (areal/apportion (assoc ok :sources []))))))
     (testing "the two fractions are numbers in [0.0 1.0], refused at the call rather
               than escaping as a ClassCastException from inside a reduction"
       (doseq [k [:min-overlap :min-cover]
@@ -402,7 +402,7 @@
     (testing "on by default, and the value is unchanged either way"
       (let [with    (first (areal/apportion ok))
             without (first (areal/apportion (assoc ok :cover? false)))]
-        (is (close-to? (:areal/cover with) 0.5))
+        (is (close-to? (-> with :areal/cover :population) 0.5))
         (is (close-to? (-> with :properties :population) 400.0))
         (is (close-to? (-> without :properties :population) 400.0))
         (testing "and off means the key is absent, not nil, so nothing has to be
@@ -448,3 +448,35 @@
                                       0.01))})]
       (is (= #{:near} @asked))
       (is (close-to? (sole (first out)) 1.0)))))
+
+(deftest a-second-apportionment-adds-its-cover-beside-the-first
+  (testing "a result is a target, so apportioning a second source set onto the first
+            call's results must leave the first's evidence intact. A single :areal/cover
+            key replaced it, which left a fully known population sitting next to a cover
+            of 0.0 that was about something else entirely."
+    (let [hexes    [(target (rect 0 0 5 5)) (target (rect 5 5 10 10))]
+          blocks   [(source (rect 0 0 10 10) {:population 1000})]
+          contours [(source (rect 0 0 4 4) {:events 80})]
+          pass1    (areal/apportion {:sources blocks :targets hexes
+                                     :quantities {:population (areal/extensive :population)}})
+          pass2    (areal/apportion {:sources contours :targets pass1
+                                     :quantities {:events (areal/extensive :events)}})]
+      (is (= [{:population 1.0} {:population 1.0}] (mapv :areal/cover pass1)))
+      (testing "both covers survive, and they disagree, which is the point"
+        (is (close-to? (-> pass2 first :areal/cover :population) 1.0))
+        (is (close-to? (-> pass2 first :areal/cover :events) 0.64))
+        (is (close-to? (-> pass2 second :areal/cover :population) 1.0))
+        (is (close-to? (-> pass2 second :areal/cover :events) 0.0)
+            "nothing is known about events here, and everything about population"))
+      (testing "and both values survive"
+        (is (= {:population 250.0 :events 80.0} (-> pass2 first :properties)))
+        (is (= {:population 250.0 :events 0.0} (-> pass2 second :properties))))
+      (testing "quantities sharing one call share one weight table and so one cover"
+        (let [both (areal/apportion {:sources blocks :targets [(target (rect 0 0 5 5))]
+                                     :quantities {:population (areal/extensive :population)
+                                                  :again (areal/extensive :population)}})]
+          (is (= {:population 1.0 :again 1.0} (-> both first :areal/cover)))))
+      (testing ":cover? false adds nothing and disturbs nothing already there"
+        (let [off (areal/apportion {:sources contours :targets pass1 :cover? false
+                                    :quantities {:events (areal/extensive :events)}})]
+          (is (= {:population 1.0} (-> off first :areal/cover))))))))

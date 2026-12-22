@@ -9,6 +9,10 @@ Notable changes to [`com.dcj/areal`](https://clojars.org/com.dcj/areal). The for
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING: `:areal/cover` is a map keyed like `:quantities`, not a number.** Read it as `(get-in result [:areal/cover :population])`. A result is a target, so apportioning a second source set onto a first call's results used to replace the first's cover with the second's, leaving a fully known population sitting beside a cover of 0.0 that was about something else: the field added to separate "nobody lives here" from "nothing is known" answered that question about the wrong quantity. Every quantity in one call shares one weight table and so one cover, so the entries from a single call are equal, and a second call merges its own in beside them. `:cover? false` still adds nothing and now disturbs nothing already there.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

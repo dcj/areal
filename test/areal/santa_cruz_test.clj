@@ -75,7 +75,7 @@
 
 (deftest every-result-carries-the-cover-it-was-computed-from
   (let [results (apportioned)
-        covers  (map :areal/cover results)]
+        covers  (map #(-> % :areal/cover :population) results)]
     (is (= (count @cells) (count covers)))
     (is (every? #(<= 0.0 (double %) 1.0) covers)
         "a fraction, clamped, because the union cannot exceed the target")
@@ -111,7 +111,7 @@
   (testing "two code paths computed this before a review found they disagreed, with
             check/cover reporting above 1.0 on cells apportion clamped"
     (let [from-check (check/cover @blocks @cells)
-          from-apportion (map :areal/cover (apportioned))]
+          from-apportion (map #(-> % :areal/cover :population) (apportioned))]
       (is (every? #(<= (double %) 1.0) from-check))
       (is (every? true? (map helper/close-to? from-check from-apportion))))))
 
@@ -152,7 +152,7 @@
     (let [half (vec (take-nth 2 @blocks))
           qs   {:population (areal/extensive :population)}
           as-is (areal/apportion {:sources half :targets @cells :quantities qs})
-          covers (map :areal/cover as-is)]
+          covers (map #(-> % :areal/cover :population) as-is)]
       (is (some #(< (double %) 0.95) covers) "the premise: the cells are not covered")
       (is (every? #(<= 0.0 (double %) 1.0) covers))
       (testing ":scale raises every partly covered cell and leaves a covered one alone"
