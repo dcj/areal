@@ -66,14 +66,27 @@
 (defn by
   "Weight by F, a function of a source and a target returning a fraction.
 
-  F receives the two maps, not their geometries, so it can read whatever the
-  caller put on them. It returns the share of the SOURCE's quantity lying in
-  the target, in [0.0 1.0], under the normalization this namespace's docstring
-  describes. Nothing checks that F's weights over a source's targets sum to at
-  most one; that is F's to get right.
+  THIS IS THE HOOK, and `area` and `dasymetric` are two weightings that happen
+  to ship with it. Any rule expressible as a function of the two maps is a
+  weighting:
 
-  Where F needs to do work once rather than once per overlap, such as indexing
-  an ancillary layer, implement `Weighting` through metadata instead."
+      (by (fn [_source target]
+            (/ (-> target :properties :buildings) total-buildings)))
+
+  F receives the source map and the target map whole, geometry and
+  `:properties` and whatever else the caller put on them, and returns the share
+  of that SOURCE's quantity lying in that target, in [0.0 1.0], under the
+  normalization this namespace's docstring describes.
+
+  The library trusts the answer. Nothing checks that one source's weights over
+  its targets sum to at most one, and that is how a quantity gets invented or
+  lost rather than moved.
+
+  TWO THINGS THIS DOES NOT DO. F is not given the geometry of the overlap, so a
+  rule needing `source and target` would recompute it; and F is called once per
+  overlap, so a scheme needing an index of its own would rebuild it. Both are
+  what `Weighting` is for, which does its setup once per run and whose function
+  receives the clipped geometry alongside the two maps."
   [f]
   #:areal.weight{:kind :by :fn f})
 

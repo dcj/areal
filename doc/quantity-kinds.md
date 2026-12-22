@@ -45,6 +45,10 @@ A `ratio` returns nil when its denominator apportions to zero, which happens for
 
 A small nonzero denominator is the harder case: a target whose only contributions amount to a hundredth of a household yields a mean of implausible magnitude, and it arrives as an ordinary number. Read `:areal/cover` alongside the value, and treat a ratio over a thinly covered target the way you would treat any mean over a sample of one.
 
+## The weighting is separate from the kind
+
+A quantity's kind says how its parts combine; the weighting says what share of a source lands in a target. They are independent, and either can be changed without the other. `areal/by` takes any function of the source map and the target map, so a rule you can compute from their geometry or their `:properties` is a weighting; `areal.weight/area` and `areal.weight/dasymetric` are two that ship. See the README.
+
 ## Finding the denominator
 
 Population density and percent of a group are ratios whose denominators are usually sitting somewhere you can reach. Density is a count over an area, and the area is something you can compute from the geometry you already hold, so `(ratio :population :area)` moves a density correctly. A percentage is a part over a whole, and the Census publishes the part and the whole as counts for most of them. Finding the denominator is the move, and it is almost always available.

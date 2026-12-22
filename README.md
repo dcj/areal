@@ -51,20 +51,33 @@ The Census publishes `B19025` aggregate household income alongside `B11001` hous
 
 Each source's weight is its own area fraction inside the target, `area(source ∩ target) / area(source)`. Weights are **not** normalized across the sources a target receives, so a target wholly containing two whole sources receives the sum of their values rather than a weighted mean of them. This is areal weighting, and it is what `tobler`'s `allocate_total=False` and the R `areal` package's `weight="total"` compute. A caller arriving from `tobler`'s default, which instead restricts each source to the part the target layer covers, will get different numbers here.
 
-The weighting is a parameter, so the assumption can be replaced without changing the call.
+## The weighting is a hook
+
+**`areal/by` is the mechanism; `area` and `dasymetric` are two weightings that happen to ship with it.** Any rule you can write as a function is a weighting:
 
 ```clojure
-:weight (areal/dasymetric land-cover)                        ; where the quantity actually sits
+:weight (areal/by (fn [source target] ...))
+```
+
+The function receives the source map and the target map **in full** — geometry, `:properties`, and anything else the caller put on either — and returns the share of that *source's* quantity lying in that target, a fraction in `[0.0 1.0]` under the normalization above. So a rule like "distribute a tract's population across hexagons in proportion to each hexagon's own building count" is a weighting, and so is anything else you can compute from the two maps.
+
+The library trusts what the function returns. Nothing checks that one source's weights over its targets sum to at most one; that is the function's to get right, and getting it wrong is how a quantity is invented or lost.
+
+Two things `by` does not do, and what to reach for instead. It does not receive the geometry of the overlap itself, so a rule that needs `source ∩ target` would have to recompute it. And it is called once per overlap, so a scheme that needs to index an ancillary layer would index it repeatedly. Both are what `areal.weight/Weighting` is for: implemented through metadata, it does setup once per run and its function receives the clipped geometry alongside the two maps.
+
+`dasymetric` was written against that hook and nothing else before it shipped, in about fifteen lines, which is the evidence that the hook is the real surface rather than a convenience on the side of one.
+
+## Weighting by where the quantity actually sits
+
+```clojure
+:weight (areal/dasymetric land-cover)
 :weight (areal/dasymetric roads {:measure :length})
 :weight (areal/dasymetric building-points {:measure :count})
-:weight (areal/by (fn [source target] ...))                  ; anything else
 ```
 
 `dasymetric` replaces one term, `area(s ∩ t) / area(s)` becoming `anc(s ∩ t) / anc(s)`, where `anc` measures a layer that says where the quantity is. A tract that is mostly empty land with a town in one corner has its population spread across the whole of it by area weighting; weighted by the town it goes to the town. Which `:measure` is right is decided by what the ancillary is, not by preference: area for land cover or building footprints, length for a road network, count for building centroids. A road network measured by area is zero everywhere.
 
 An ancillary that finds nothing inside a source has no denominator, and `dasymetric` refuses rather than losing that source's quantity. `areal.check/empty-ancillary-sources` finds them up front, and `:on-empty-source :area` weights those sources by area instead. Nothing can tell whether the ancillary was a good choice: one that correlates poorly makes this worse than area weighting, and only ground truth says which happened.
-
-Where a scheme needs setup of its own, extend `areal.weight/Weighting` through metadata.
 
 ## What a target's sources do not cover
 
