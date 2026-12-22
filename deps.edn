@@ -1,0 +1,29 @@
+{:paths ["src" "resources"]
+ :deps {org.clojure/clojure {:mvn/version "1.12.8"}
+        ;; The whole of it. Five Geometry methods and an STRtree.
+        ;; 1.18.1 is a floor: getExteriorRing returns LinearRing from here on,
+        ;; and a consumer built against 1.16 throws NoSuchMethodError.
+        org.locationtech.jts/jts-core {:mvn/version "1.18.1"}}
+
+ :aliases {:dev {:extra-paths ["dev"]}
+
+           :build {:deps {io.github.clojure/tools.build
+                          {:git/tag "v0.10.10" :git/sha "deedd62"}
+                          slipset/deps-deploy {:mvn/version "0.2.5"}
+                          com.dcj/codox-md {:mvn/version "0.4.0"}
+                          com.dcj/build-provenance {:mvn/version "0.2.0"}}
+                   :ns-default build}
+
+           ;; No --port: nREPL takes a free one and writes it to .nrepl-port,
+           ;; which is what CIDER and the clojure-mcp tools read.
+           :nrepl {:extra-paths ["dev" "test"]
+                   :extra-deps {nrepl/nrepl {:mvn/version "1.8.0"}
+                                cider/cider-nrepl {:mvn/version "0.65.1"}
+                                com.dcj/clj-doc-browse {:mvn/version "0.1.0"}}
+                   :jvm-opts ["-Djdk.attach.allowAttachSelf"]
+                   :main-opts ["-m" "nrepl.cmdline"
+                               "--middleware" "[cider.nrepl/cider-middleware]"]}
+
+           :test {:extra-paths ["test" "test/resources"]
+                  :extra-deps {lambdaisland/kaocha {:mvn/version "1.91.1392"}}
+                  :main-opts ["-m" "kaocha.runner" "--config-file" "tests.edn"]}}}
