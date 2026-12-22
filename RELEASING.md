@@ -65,11 +65,7 @@ The repository check is there because `tools.build` copies `:mvn/repos` from `de
 
 ## Quality gates
 
-CI runs the tests on Java 21 and 25, `clj-kondo` over `src test dev`, and `markdownlint-cli2` over every tracked Markdown file, so a push carries those. `release` runs the tests again against the jar it is about to publish. Licensing is the one gate CI does not carry, so run it by hand before tagging:
-
-```bash
-reuse lint
-```
+Every gate runs in CI on each push: the tests on Java 21 and 25, `clj-kondo` over `src test dev`, `markdownlint-cli2` over every tracked Markdown file, and `reuse lint`. `release` runs the tests again against the jar it is about to publish.
 
 ## What lands in the jar
 

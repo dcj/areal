@@ -47,7 +47,7 @@ jobs:
       - name: Test
         run: clojure -M:test
 
-  docs:
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -62,3 +62,10 @@ jobs:
       # working directory, so this runs the same rules a contributor gets.
       - name: Lint Markdown
         run: git ls-files -z '*.md' | xargs -0 npx --yes markdownlint-cli2@0.24.2
+
+      # Pinned to the version in use locally rather than taken from
+      # fsfe/reuse-action, whose Dockerfile reads FROM fsfe/reuse:6 and so
+      # follows a floating major tag: a new 6.x could change what lint reports
+      # without anything in this repository changing.
+      - name: Lint licensing
+        run: pipx run reuse==6.2.0 lint
