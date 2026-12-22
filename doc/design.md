@@ -7,9 +7,9 @@ Areal interpolation in Clojure: move a quantity from the polygons that carry it 
 | | |
 |---|---|
 | coordinates | `com.dcj/areal` |
-| repository | `github.com/dcj/areal`, working copy `~/projects/dcj-clj/repo/areal`, shadow `~/projects/dcj-clj/shadow-repo/areal` |
+| repository | `github.com/dcj/areal` |
 | namespace root | `areal` |
-| scaffolding | copied from `~/projects/dcj-clj/repo/us-census` |
+| scaffolding | copied from `com.dcj/us-census` |
 
 `areal` names the method rather than a use. `apportion` reads as the verb and would have been the alternative; `dasymetric` names one weighting scheme and would be wrong on the tin. Clojars carries nothing under any of them, queried 2026-12-22.
 
@@ -139,19 +139,19 @@ So county scale is seconds and the index is about the scale above it. Resolution
 
 JTS supplies `STRtree`; the sources go in it once and each target queries its envelope. `covers?` and `disjoint?` stay as fast paths inside the candidate set.
 
-This follows `doc/stack-design.md` in `org.aircraft-noise/definitions`, which reaches the same conclusion for the same reason.
+The family's geospatial plan reaches the same conclusion for the same reason.
 
 ## 10. Migration for geo-grid
 
 `geo-grid.population` becomes a thin adapter: convert ovid features to source maps, call `apportion`, write the result back as a property. `fractional-containment-of-feature`, `population-contribution-of-feature` and `hexagon-population` leave the repository.
 
-It also dissolves `geogrid-epv`. That issue is that H3 index production lives in the notebook, so the pure pipeline cannot be driven from a script. With targets passed in as polygons, the pipeline takes whatever the caller produced and the question stops being the library's.
+It also dissolves a standing defect there: H3 index production lives in the notebook, so the pure pipeline cannot be driven from a script. With targets passed in as polygons, the pipeline takes whatever the caller produced and the question stops being the library's.
 
 The regression that guards the move already exists in shape: the apportioned total over the Santa Cruz test set is 12,583 across 25 cells, and the before-and-after comparison is the deliverable, the same way the us-census swap was proved by snapshotting 3,994 joined populations.
 
 ## 11. Where this sits against the geo-library unification
 
-**THE PLAN NAMES THIS LIBRARY AS A DEPENDENCY.** `~/projects/acn/repo/definitions/doc/stack-design.md` is the family's geospatial plan, and its Scope section reads "Areal interpolation is a DEPENDENCY, not a namespace here: `com.dcj/areal`", with the core depending on it rather than containing it. That settles the question this section used to pose, and settles it in the direction this design took.
+**THE PLAN NAMES THIS LIBRARY AS A DEPENDENCY.** The family's geospatial plan, which is not published, has a Scope section reading "Areal interpolation is a DEPENDENCY, not a namespace here: `com.dcj/areal`", with the core depending on it rather than containing it. That settles the question this section used to pose, and settles it in the direction this design took.
 
 The reason is the plan's own. It defers a general geospatial library behind PROJ, which `net.willcohen/proj` 0.1.0 did not clear as of 2026-12-07, and records that everything else such a library would offer is JTS plus plain Clojure and reachable without one. Areal interpolation is JTS and arithmetic, so it clears that gate by not needing what the gate is about.
 
