@@ -32,7 +32,7 @@ Each key in `:quantities` is the property to write and its quantity names the pr
 ## Install
 
 ```clojure
-com.dcj/areal {:mvn/version "0.1.0"}
+com.dcj/areal {:mvn/version "0.2.0"}
 ```
 
 ## A quantity has a kind
