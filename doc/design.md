@@ -141,15 +141,7 @@ JTS supplies `STRtree`; the sources go in it once and each target queries its en
 
 The family's geospatial plan reaches the same conclusion for the same reason.
 
-## 10. Migration for geo-grid
-
-`geo-grid.population` becomes a thin adapter: convert ovid features to source maps, call `apportion`, write the result back as a property. `fractional-containment-of-feature`, `population-contribution-of-feature` and `hexagon-population` leave the repository.
-
-It also dissolves a standing defect there: H3 index production lives in the notebook, so the pure pipeline cannot be driven from a script. With targets passed in as polygons, the pipeline takes whatever the caller produced and the question stops being the library's.
-
-The regression that guards the move already exists in shape: the apportioned total over the Santa Cruz test set is 12,583 across 25 cells, and the before-and-after comparison is the deliverable, the same way the us-census swap was proved by snapshotting 3,994 joined populations.
-
-## 11. Where this sits against the geo-library unification
+## 10. Where this sits against the geo-library unification
 
 **THE PLAN NAMES THIS LIBRARY AS A DEPENDENCY.** The family's geospatial plan, which is not published, has a Scope section reading "Areal interpolation is a DEPENDENCY, not a namespace here: `com.dcj/areal`", with the core depending on it rather than containing it. That settles the question this section used to pose, and settles it in the direction this design took.
 
@@ -160,15 +152,3 @@ The reason is the plan's own. It defers a general geospatial library behind PROJ
 Absorption later stays open. This takes plain maps and depends on nothing the core would not already have, and the plan's "a plain map satisfies it" is the same decision as section 5's no-feature-type. The two designs agree on the key as well as the shape, which they did not until 2026-12-22: this document said `:values` where the plan said `:properties`, and a caller holding an `ovid` feature would have met the rename at the call site with both documents claiming the shapes matched.
 
 Modernizing `factual/geo` is about a dozen changed lines once `GeoCoord` becomes `LatLng` and `H3Core` becomes `H3CoreV3`. The unification itself is still TBD.
-
-## 12. Plan
-
-0. Repository and shadow, scaffolding copied from `us-census`, CI green on an empty suite.
-1. `areal.core/apportion` with `extensive`, `area` and the `STRtree`, and a test suite of hand-computed overlaps: wholly inside, wholly outside, half, 10%, 90%, and sources larger than the target. Those cases exist in `geo-grid`'s containment check and move here.
-2. `ratio` and `non-apportionable`, with a test that a mean rebuilt from apportioned aggregate and count matches a hand-computed figure, and that a median refuses.
-3. `:on-partial-cover` and the sliver threshold, with a test for a target the sources half cover.
-4. `areal.check` and the planar-area warning.
-5. README, CHANGELOG, cljdoc, 0.1.0 to Clojars.
-6. The `geo-grid` adapter, proved by the before-and-after comparison.
-
-0.2.0 is `dasymetric`, which changes no signature.
