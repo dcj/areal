@@ -15,7 +15,7 @@
            [javax.xml.parsers DocumentBuilderFactory]))
 
 (def lib 'com.dcj/areal)
-(def version "0.1.0")
+(def version "0.1.1-SNAPSHOT")
 (def class-dir "target/classes")
 (def ^:private description "Areal interpolation: move a quantity from the polygons that carry it onto the polygons you want it on")
 (def ^:private url "https://github.com/dcj/areal")
