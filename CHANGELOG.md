@@ -9,6 +9,10 @@ Notable changes to [`com.dcj/areal`](https://clojars.org/com.dcj/areal). The for
 
 ## [Unreleased]
 
+### Added
+
+- **`areal.weight/dasymetric`,** which replaces area weighting's assumption that a quantity is spread evenly inside each source. One term changes, `area(s ∩ t) / area(s)` becoming `anc(s ∩ t) / anc(s)`, where `anc` measures a layer that says where the quantity actually sits. Measured on a tract of 1,000 people whose town occupies its eastern fifth, split into halves: area weighting gives 500 and 500, and dasymetric weighting with the town as the ancillary gives 0 and 1,000. `:measure` is `:area`, `:length` or `:count`, or a function, and which is right is decided by what the ancillary is: a road network measured by area is zero everywhere. An ancillary that finds nothing inside a source has no denominator, so it refuses by default rather than losing that source's quantity, `:on-empty-source :area` weights those sources by area instead, and `areal.check/empty-ancillary-sources` finds them before a run rather than during one. The source denominator does not depend on the target, so it is measured once per source rather than once per overlap. Nothing here can tell whether the ancillary was a good choice, and `areal.check` does not pretend to.
+
 ### Changed
 
 - **BREAKING: `:areal/cover` is a map keyed like `:quantities`, not a number.** Read it as `(get-in result [:areal/cover :population])`. A result is a target, so apportioning a second source set onto a first call's results used to replace the first's cover with the second's, leaving a fully known population sitting beside a cover of 0.0 that was about something else: the field added to separate "nobody lives here" from "nothing is known" answered that question about the wrong quantity. Every quantity in one call shares one weight table and so one cover, so the entries from a single call are equal, and a second call merges its own in beside them. `:cover? false` still adds nothing and now disturbs nothing already there.

@@ -123,3 +123,14 @@
           ;; the source is NOT covered by the target, so an intersection is computed
           straddling [(source (rect -5 -5 5 5) {}) (source (rect 5 5 15 15) {})]]
       (is (close-to? (first (check/cover straddling [cell])) 0.5)))))
+
+(deftest finds-the-sources-an-ancillary-measures-nothing-in
+  (let [two  [(source (rect 0 0 5 10) {}) (source (rect 5 0 10 10) {})]
+        land [{:geometry (rect 0 0 2 10)}]]
+    (is (= [1] (check/empty-ancillary-sources two land)))
+    (is (= [] (check/empty-ancillary-sources two [{:geometry (rect 0 0 10 10)}])))
+    (testing "the measure has to be the one dasymetric will be given: a road network
+              measures zero by area over every source there is"
+      (let [road [{:geometry (wkt "LINESTRING (1 1, 1 9)")}]]
+        (is (= [0 1] (check/empty-ancillary-sources two road)))
+        (is (= [1] (check/empty-ancillary-sources two road {:measure :length})))))))

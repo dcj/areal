@@ -1,6 +1,7 @@
 (ns areal.weight-test
   "The weighting schemes, and how a caller brings their own."
   (:require [areal.core :as areal]
+            [areal.geometry :as geom]
             [areal.helper :refer [close-to? rect source target wkt]]
             [areal.weight :as weight]
             [clojure.test :refer [deftest is testing]]))
@@ -87,3 +88,85 @@
           (is (close-to? (-> (areal/apportion (assoc opts :weight (assoc m :my/extra true)))
                               first :properties :population)
                          50.0)))))))
+
+;; ---------------------------------------------------------------------------
+;; Dasymetric
+
+(def ^:private tract [(source (rect 0 0 10 10) {:population 1000})])
+(def ^:private halves [(target (rect 0 0 5 10)) (target (rect 5 0 10 10))])
+
+(defn- halved
+  "Returns the population the two halves of the tract receive under WEIGHT."
+  [weight]
+  (mapv #(-> % :properties :population)
+        (areal/apportion {:sources tract :targets halves
+                          :quantities {:population (areal/extensive :population)}
+                          :weight weight})))
+
+(deftest dasymetric-puts-the-quantity-where-the-ancillary-is
+  (testing "area weighting spreads a tract's population evenly, which puts 500 people
+            in a half that the ancillary says is empty"
+    (is (= [500.0 500.0] (halved weight/area))))
+  (testing "a polygon ancillary, measured by area: a town in the eastern fifth"
+    (is (= [0.0 1000.0] (halved (weight/dasymetric [{:geometry (rect 8 0 10 10)}])))))
+  (testing "a line ancillary, measured by length: a road wholly in the east"
+    (is (= [0.0 1000.0]
+           (halved (weight/dasymetric [{:geometry (wkt "LINESTRING (6 5, 10 5)")}]
+                                      {:measure :length})))))
+  (testing "a point ancillary, measured by count: one building west, three east"
+    (is (= [250.0 750.0]
+           (halved (weight/dasymetric (mapv #(hash-map :geometry (wkt %))
+                                            ["POINT (1 1)" "POINT (7 7)"
+                                             "POINT (8 2)" "POINT (9 9)"])
+                                      {:measure :count})))))
+  (testing "a function, for an ancillary none of the three fit"
+    (is (= [0.0 1000.0]
+           (halved (weight/dasymetric [{:geometry (rect 8 0 10 10)}]
+                                      {:measure (fn [clipped]
+                                                  (reduce + 0.0 (map #(if % 1.0 0.0) clipped)))}))))))
+
+(deftest the-measure-has-to-match-what-the-ancillary-is
+  (testing "a road measured by area is zero everywhere, which is not a weighting but a
+            refusal waiting to happen"
+    (is (thrown-with-msg?
+         clojure.lang.ExceptionInfo #"ancillary measures zero"
+         (halved (weight/dasymetric [{:geometry (wkt "LINESTRING (6 5, 10 5)")}])))))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #":measure is"
+                        (halved (weight/dasymetric [{:geometry (rect 8 0 10 10)}]
+                                                   {:measure :volume})))))
+
+(deftest an-ancillary-that-finds-nothing-in-a-source-has-two-answers
+  (let [two  [(source (rect 0 0 5 10) {:population 400})
+              (source (rect 5 0 10 10) {:population 600})]
+        land [{:geometry (rect 0 0 2 10)}]
+        cell [(target (rect 0 0 10 10))]
+        run  (fn [weight] (-> (areal/apportion {:sources two :targets cell
+                                                :quantities {:population (areal/extensive :population)}
+                                                :weight weight})
+                              first :properties :population))]
+    (testing "refusing is the default, and it names the source rather than losing it"
+      (let [e (is (thrown? clojure.lang.ExceptionInfo (run (weight/dasymetric land))))]
+        (is (= :empty-ancillary-source (:areal/kind (ex-data e))))
+        (is (= 1 (:areal/source-index (ex-data e))))
+        (is (re-find #"empty-ancillary-sources" (ex-message e))
+            "the message names the function that finds them all at once")))
+    (testing ":area keeps the run going by weighting that source by area alone"
+      (is (close-to? (run (weight/dasymetric land {:on-empty-source :area})) 1000.0)))
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #":on-empty-source is"
+                          (run (weight/dasymetric land {:on-empty-source :shrug}))))))
+
+(deftest the-source-denominator-is-measured-once-per-source
+  (testing "it does not depend on the target, so measuring it per overlap would repeat
+            it once for every target the source meets"
+    (let [calls   (atom 0)
+          counting (fn [clipped] (swap! calls inc)
+                     (reduce + 0.0 (map #(if % (geom/area %) 0.0) clipped)))
+          two     [(source (rect 0 0 5 10) {:population 400})
+                   (source (rect 5 0 10 10) {:population 600})]
+          targets (vec (for [i (range 10)] (target (rect i 0 (inc i) 10))))]
+      (areal/apportion {:sources two :targets targets
+                        :quantities {:population (areal/extensive :population)}
+                        :weight (weight/dasymetric [{:geometry (rect 0 0 10 10)}]
+                                                   {:measure counting})})
+      (testing "ten overlaps, so ten clip measurements and two source measurements"
+        (is (= 12 @calls))))))

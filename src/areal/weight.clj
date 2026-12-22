@@ -77,6 +77,61 @@
   [f]
   #:areal.weight{:kind :by :fn f})
 
+(def measures
+  "The three things measuring an ancillary layer inside a region can mean.
+
+  Which one is right is decided by what the ancillary IS, not by preference: a
+  land-cover or building-footprint layer is measured by area, a road network by
+  length, and a layer of building centroids by counting, because a point has no
+  area and a count of polygons answers a different question from their extent."
+  {:area   (fn ^double [clipped] (reduce + 0.0 (map #(if % (geom/area %) 0.0) clipped)))
+   :length (fn ^double [clipped] (reduce + 0.0 (map #(if % (geom/length %) 0.0) clipped)))
+   :count  (fn ^double [clipped] (geom/count-of clipped))})
+
+(defn dasymetric
+  "Weight by ANCILLARY's coverage rather than by raw area.
+
+      (dasymetric land-cover)
+      (dasymetric roads {:measure :length})
+      (dasymetric building-points {:measure :count :on-empty-source :area})
+
+  Area weighting says a quantity is spread evenly inside each source. That is
+  defensible for a census block, small and drawn around population, and poor
+  for a tract: a rural tract that is mostly empty land with a town in one
+  corner has its population spread across the whole of it. Dasymetric
+  weighting replaces one term, `area(s and t) / area(s)` becoming
+  `anc(s and t) / anc(s)`, where `anc` measures a layer that says where the
+  quantity actually sits: developed land cover, building footprints, road
+  length, impervious surface.
+
+  ANCILLARY is a sequence of maps carrying `:geometry`, the same shape a source
+  takes, and nothing reads its `:properties`.
+
+  `:measure` is `:area`, the default, or `:length` or `:count`, and what makes
+  one right is what the ancillary is rather than what reads best; see
+  `measures`. A function of the clipped ancillary geometries may be given
+  instead.
+
+  `:on-empty-source` answers the case the method has no answer for: an
+  ancillary that finds nothing in a source at all, which is a block entirely
+  over water under a land-cover layer, or one with no buildings under a
+  footprint layer. `:refuse`, the default, throws and names the source.
+  `:area` falls back to area weighting for that source alone, which keeps the
+  run going at the cost of a result computed two ways with no record of which
+  was used where. `areal.check/empty-ancillary-sources` finds them up front,
+  which is the way to choose rather than discovering it mid-run.
+
+  NOTHING HERE CAN TELL WHETHER THE ANCILLARY WAS A GOOD CHOICE. A layer that
+  correlates poorly with the quantity makes this worse than area weighting, and
+  only ground truth the caller holds can say which happened."
+  ([ancillary] (dasymetric ancillary {}))
+  ([ancillary {:keys [measure on-empty-source]
+               :or   {measure :area on-empty-source :refuse}}]
+   #:areal.weight{:kind :dasymetric
+                  :ancillary ancillary
+                  :measure measure
+                  :on-empty-source on-empty-source}))
+
 ;; ---------------------------------------------------------------------------
 ;; Preparing one
 
@@ -134,3 +189,55 @@
                       #:areal{:kind :weight :value f})))
     (fn by-weight [source target _clipped]
       (double (f source target)))))
+
+(defn ancillary-measurer
+  "Returns a function measuring ANCILLARY inside one region, over an index built
+  once for the whole run.
+
+  MEASURE is a key of `measures` or a function of the clipped ancillary
+  geometries. `areal.check/empty-ancillary-sources` uses this, so that what it
+  reports and what `dasymetric` divides by are one computation."
+  [ancillary measure]
+  (let [f    (if (keyword? measure)
+               (or (get measures measure)
+                   (throw (ex-info (str ":measure is " (pr-str (vec (keys measures)))
+                                        " or a function: got " (pr-str measure))
+                                   #:areal{:kind :option :key :measure :value measure})))
+               measure)
+        tree (geom/index ancillary)]
+    (fn measure-in [^Geometry region]
+      (double (f (map (fn [[_i a]] (geom/clip region (:geometry a)))
+                      (geom/candidates tree region)))))))
+
+(defmethod prepare-kind :dasymetric
+  [weight sources]
+  (let [{:areal.weight/keys [ancillary measure on-empty-source]} weight
+        measure-in (ancillary-measurer ancillary measure)
+        ;; EAGER, AND ONCE PER SOURCE. The denominator is the ancillary measured
+        ;; over the whole source, and it does not depend on the target, so
+        ;; computing it per overlap would repeat it once for every target the
+        ;; source meets: up to forty-one times each over the Santa Cruz fixture.
+        ;; An immutable map built here is also safely shared, which a lazy memo
+        ;; would not be, and one prepared weight serves concurrent reductions.
+        wholes     (into {} (map (fn [source] [source (measure-in (:geometry source))])) sources)]
+    (when-not (contains? #{:refuse :area} on-empty-source)
+      (throw (ex-info (str ":on-empty-source is :refuse or :area: got "
+                           (pr-str on-empty-source))
+                      #:areal{:kind :option :key :on-empty-source :value on-empty-source})))
+    (fn dasymetric-weight [source _target ^Geometry clipped]
+      (if (nil? clipped)
+        0.0
+        (let [whole (double (get wholes source 0.0))]
+          (if (pos? whole)
+            (/ (measure-in clipped) whole)
+            (case on-empty-source
+              :refuse
+              (throw (ex-info (str "the ancillary measures zero over a source, so "
+                                   "dasymetric weighting has no denominator for it. "
+                                   "Pass :on-empty-source :area to weight that source "
+                                   "by area instead, after reading "
+                                   "areal.check/empty-ancillary-sources.")
+                              #:areal{:kind :empty-ancillary-source :value source}))
+              :area
+              (let [own (geom/area (:geometry source))]
+                (if (zero? own) 0.0 (/ (geom/area clipped) own))))))))))

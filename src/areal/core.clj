@@ -81,6 +81,10 @@
   "Weight by a function of a source and a target. See areal.weight/by."
   weight/by)
 
+(def ^{:arglists '([ancillary] [ancillary opts])} dasymetric
+  "Weight by an ancillary layer's coverage. See areal.weight/dasymetric."
+  weight/dasymetric)
+
 ;; ---------------------------------------------------------------------------
 ;; Reading a value
 

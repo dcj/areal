@@ -180,3 +180,22 @@
     (if (zero? whole)
       0.0
       (Math/min 1.0 (/ (covered-area clipped) whole)))))
+
+(defn length
+  "Returns G's planar length in the units of its own coordinate system.
+
+  Zero for a polygon's interior and for a point, and the perimeter for a
+  polygon, which is why a line ancillary has to be lines rather than the
+  outlines of something."
+  ^double [^Geometry g]
+  (.getLength g))
+
+(defn count-of
+  "Returns how many of GEOMETRIES are not nil, for counting an ancillary's features.
+
+  `clip` returns nil where two geometries are disjoint, so a count of what
+  survives clipping is a count of the ancillary features inside a region. A
+  point either is inside or is not, which is what makes counting the right
+  measure for one and area the wrong one."
+  ^double [geometries]
+  (double (count (remove nil? geometries))))

@@ -6,7 +6,8 @@
   set; they answer questions apportionment itself cannot, because a number that
   came out of a weighted sum looks the same whether or not the weights meant
   anything."
-  (:require [areal.geometry :as geom])
+  (:require [areal.geometry :as geom]
+            [areal.weight :as weight])
   (:import (org.locationtech.jts.geom Geometry)))
 
 ;; ---------------------------------------------------------------------------
@@ -203,4 +204,30 @@
                                               [i j])))))
                             (geom/candidates tree g)))))
                  cat)
+           sources))))
+
+(defn empty-ancillary-sources
+  "Returns the positions of SOURCES that ANCILLARY measures zero over.
+
+      (empty-ancillary-sources blocks land-cover)
+      (empty-ancillary-sources blocks roads {:measure :length})
+
+  A block entirely over water under a land-cover layer, or one with no
+  buildings under a footprint layer. `areal.weight/dasymetric` divides by this
+  measure, so a source in this list has no denominator and the weighting has no
+  answer for it: it refuses by default, and `:on-empty-source :area` weights
+  that source by area instead. Reading this first is how to choose between them
+  over a whole data set rather than on whichever source the run reached first.
+
+  MEASURE is a key of `areal.weight/measures` or a function, and it has to be
+  the one `dasymetric` will be given: a road network measures zero by area over
+  every source there is."
+  ([sources ancillary] (empty-ancillary-sources sources ancillary {}))
+  ([sources ancillary {:keys [measure] :or {measure :area}}]
+   (let [measure-in (weight/ancillary-measurer ancillary measure)]
+     (into []
+           (comp (map-indexed (fn [i source]
+                                (when (zero? (measure-in (geom/geometry source :source i)))
+                                  i)))
+                 (remove nil?))
            sources))))
