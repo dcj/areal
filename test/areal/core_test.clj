@@ -394,3 +394,57 @@
               v ["x" nil 2.0 -0.5]]
         (is (thrown? clojure.lang.ExceptionInfo (areal/apportion (assoc ok k v)))
             (str k " " (pr-str v)))))))
+
+(deftest cover-can-be-turned-off-and-its-absence-is-visible
+  (let [ok {:sources [(source (rect 0 0 5 10) {:population 400})]
+            :targets [(target cell)]
+            :quantities {:population (areal/extensive :population)}}]
+    (testing "on by default, and the value is unchanged either way"
+      (let [with    (first (areal/apportion ok))
+            without (first (areal/apportion (assoc ok :cover? false)))]
+        (is (close-to? (:areal/cover with) 0.5))
+        (is (close-to? (-> with :properties :population) 400.0))
+        (is (close-to? (-> without :properties :population) 400.0))
+        (testing "and off means the key is absent, not nil, so nothing has to be
+                  interpreted"
+          (is (not (contains? without :areal/cover))))))
+    (testing ":scale and :nil read the cover, so each refuses rather than turning it
+              back on behind the caller"
+      (doseq [mode [:scale :nil]]
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"needs the cover fraction"
+                              (areal/apportion (assoc ok :cover? false
+                                                       :on-partial-cover mode)))
+            (str mode))))))
+
+(deftest a-topology-failure-names-the-pair-that-caused-it
+  (testing "JTS raises TopologyException from the overlay on input its predicates
+            accept, and over tens of thousands of polygons the bare exception says
+            nothing about which two"
+    (let [spike (source (wkt (str "POLYGON ((0 0, 5 0, 5 5, 2.5 5, 2.5 2.5000000000001,"
+                                  " 2.5 5, 0 5, 0 0))"))
+                        {:population 10})
+          odd   (target (wkt "POLYGON ((2 2, 8 2.5, 7 9, 1 7, 2 2))"))
+          e     (is (thrown? clojure.lang.ExceptionInfo
+                             (areal/apportion
+                              {:sources [(source (rect 20 20 21 21) {:population 1}) spike]
+                               :targets [(target (rect 50 50 51 51)) odd]
+                               :quantities {:population (areal/extensive :population)}})))]
+      (is (= :topology (:areal/kind (ex-data e))))
+      (is (= 1 (:areal/source-index (ex-data e))) "the spike, not the innocent source")
+      (is (= 1 (:areal/target-index (ex-data e))) "the odd target, not the far one"))))
+
+(deftest the-index-is-consulted-and-not-merely-present
+  (testing "a weighting of the caller's own is never asked about a source whose
+            envelope is nowhere near the target, which a linear scan would ask"
+    (let [asked (atom #{})
+          near  (source (rect 0 0 10 10) {:population 100 :id :near})
+          far   (source (rect 900 900 910 910) {:population 100 :id :far})
+          out   (areal/apportion
+                 {:sources [near far]
+                  :targets [(target (rect 1 1 2 2))]
+                  :quantities {:population (areal/extensive :population)}
+                  :weight (areal/by (fn [s _t]
+                                      (swap! asked conj (-> s :properties :id))
+                                      0.01))})]
+      (is (= #{:near} @asked))
+      (is (close-to? (sole (first out)) 1.0)))))

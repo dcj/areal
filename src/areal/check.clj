@@ -1,6 +1,5 @@
 (ns areal.check
-  "What to look at before trusting an apportionment, and what the library will
-  not pretend about its own arithmetic.
+  "What to look at before trusting an apportionment.
 
   Each function here takes the same source and target maps `areal.core/apportion`
   takes and returns a report rather than raising. Run them once over a new data

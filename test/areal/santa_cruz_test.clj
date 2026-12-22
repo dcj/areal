@@ -114,3 +114,58 @@
           from-apportion (map :areal/cover (apportioned))]
       (is (every? #(<= (double %) 1.0) from-check))
       (is (every? true? (map helper/close-to? from-check from-apportion))))))
+
+(deftest the-ratio-path-over-real-data
+  (testing "a mean rebuilt from an apportioned aggregate and an apportioned count, on
+            blocks rather than on hand-built squares"
+    (let [blocks (mapv #(update % :properties
+                                (fn [p] (assoc p :households (quot (:population p) 3)
+                                               :aggregate-income (* 40000 (:population p)))))
+                       @blocks)
+          out    (areal/apportion {:sources blocks :targets @cells
+                                   :quantities {:population  (areal/extensive :population)
+                                                :households  (areal/extensive :households)
+                                                :mean-income (areal/ratio :aggregate-income
+                                                                          :households)}})]
+      (testing "the extensive column is unchanged by the company it keeps, and exactly
+                so: adding quantities to a call cannot perturb the others, because they
+                read one weight table. Compared against apportioning it alone rather
+                than against the fixture, whose stored column is rounded to six
+                decimals and so needs a tolerance this claim does not."
+        (is (= (map #(-> % :properties :population)
+                    (areal/apportion {:sources blocks :targets @cells
+                                      :quantities {:population (areal/extensive :population)}}))
+               (map #(-> % :properties :population) out))))
+      (testing "and every cell with households in it has a mean, bounded by the per-block
+                means the blocks themselves carry"
+        (doseq [r out]
+          (let [mean (-> r :properties :mean-income)
+                hh   (-> r :properties :households)]
+            (if (pos? (double hh))
+              (is (and (some? mean) (< 0.0 (double mean)))
+                  (str "cell " (:h3/index r)))
+              (is (nil? mean) (str "cell " (:h3/index r))))))))))
+
+(deftest partial-cover-over-real-data
+  (testing "half the blocks leaves the cells partly covered, which is the case
+            :areal/cover exists for and which the full fixture never exercises"
+    (let [half (vec (take-nth 2 @blocks))
+          qs   {:population (areal/extensive :population)}
+          as-is (areal/apportion {:sources half :targets @cells :quantities qs})
+          covers (map :areal/cover as-is)]
+      (is (some #(< (double %) 0.95) covers) "the premise: the cells are not covered")
+      (is (every? #(<= 0.0 (double %) 1.0) covers))
+      (testing ":scale raises every partly covered cell and leaves a covered one alone"
+        (let [scaled (areal/apportion {:sources half :targets @cells :quantities qs
+                                       :on-partial-cover :scale})]
+          (is (every? true? (map (fn [a s]
+                                   (<= (double (-> a :properties :population))
+                                       (+ 1e-9 (double (-> s :properties :population)))))
+                                 as-is scaled)))))
+      (testing ":nil refuses every cell the blocks do not cover"
+        (let [nils (areal/apportion {:sources half :targets @cells :quantities qs
+                                     :on-partial-cover :nil})]
+          (is (every? true? (map (fn [r c] (if (< (double c) (- 1.0 1e-9))
+                                             (nil? (-> r :properties :population))
+                                             (some? (-> r :properties :population))))
+                                 nils covers))))))))

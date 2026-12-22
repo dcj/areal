@@ -43,8 +43,8 @@ This differs from the intensive form other implementations offer, which is an **
 
 A `ratio` returns nil when its denominator apportions to zero, which happens for a tract with no households, for a target no source reaches, and for a target whose every contribution was dropped as a sliver. A tract with no households is published data rather than a programmer error, so this is a value and not an exception.
 
-A small nonzero denominator is the harder case and the library does not catch it: a target whose only contributions amount to a hundredth of a household yields a mean of implausible magnitude with nothing to flag it. Read `:areal/cover` alongside the value, and treat a ratio over a thinly covered target the way you would treat any mean over a sample of one.
+A small nonzero denominator is the harder case: a target whose only contributions amount to a hundredth of a household yields a mean of implausible magnitude, and it arrives as an ordinary number. Read `:areal/cover` alongside the value, and treat a ratio over a thinly covered target the way you would treat any mean over a sample of one.
 
-## A kind the library does not have
+## Finding the denominator
 
-Population density, percent of a group, and anything else that is a ratio whose denominator is not published alongside it has no kind here. The move is to find the denominator: density is a count over an area, and the area is something you can compute, so `(ratio :population :area-column)` works where a density column does not. Where the denominator genuinely is not available, the quantity is `non-apportionable` in practice even though the library has no way to know it.
+Population density and percent of a group are ratios whose denominators are usually sitting somewhere you can reach. Density is a count over an area, and the area is something you can compute from the geometry you already hold, so `(ratio :population :area)` moves a density correctly. A percentage is a part over a whole, and the Census publishes the part and the whole as counts for most of them. Finding the denominator is the move, and it is almost always available.

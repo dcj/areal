@@ -11,12 +11,12 @@
 ;; Geometry by hand
 
 (defn wkt
-  "Returns the JTS geometry WKT describes.
+  "Returns the JTS geometry S describes.
 
   A fresh reader each call: WKTReader holds parse state and nothing here is
   hot enough to share one."
-  ^Geometry [wkt]
-  (.read (WKTReader.) wkt))
+  ^Geometry [^String s]
+  (.read (WKTReader.) s))
 
 (defn rect
   "Returns the axis-aligned rectangle [X0 Y0] to [X1 Y1] as a JTS polygon."

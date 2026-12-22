@@ -218,10 +218,10 @@
   (mapv (fn [[source ^double w]] [source (* factor w)]) hits))
 
 (defn- apportion-target
-  [{:keys [quantities on-partial-cover min-overlap min-cover]} tree weight-fn target i]
+  [{:keys [quantities on-partial-cover min-overlap min-cover cover?]} tree weight-fn target i]
   (let [g     (geom/geometry target :target i)
         hits  (overlaps tree weight-fn target g i min-overlap)
-        cover (geom/cover-fraction g (map peek hits))
+        cover (if cover? (geom/cover-fraction g (map peek hits)) 1.0)
         pairs (cond
                 (= :as-is on-partial-cover)                   (contributions hits 1.0)
                 ;; Nothing reaches it, so there is nothing to scale from either.
@@ -231,7 +231,7 @@
                 (= :scale on-partial-cover)                   (contributions hits (/ 1.0 cover))
                 :else                                         (contributions hits 1.0))]
     (-> target
-        (assoc :areal/cover cover)
+        (cond-> cover? (assoc :areal/cover cover))
         (update :properties
                 (fn [properties]
                   (reduce-kv (fn [acc k quantity]
@@ -246,7 +246,8 @@
   {:weight           weight/area
    :on-partial-cover :as-is
    :min-overlap      1e-9
-   :min-cover        (- 1.0 1e-9)})
+   :min-cover        (- 1.0 1e-9)
+   :cover?           true})
 
 (defn- prepared
   "Returns OPTS with its defaults filled in and its index built, refusing what
@@ -269,6 +270,15 @@
       (refuse-option :sources sources "required, as a sequence of maps"))
     (when-not (contains? cover-options on-partial-cover)
       (refuse-option :on-partial-cover on-partial-cover ":as-is, :scale or :nil"))
+    ;; :scale divides by the cover and :nil compares against it, so neither has an
+    ;; answer without it. Refusing beats re-enabling it quietly, which would make
+    ;; `:cover? false` change the runtime and not the result for one caller and
+    ;; neither for the next.
+    (when (and (not (:cover? opts)) (not= :as-is on-partial-cover))
+      (throw (ex-info (str ":on-partial-cover " on-partial-cover " needs the cover "
+                           "fraction, which :cover? false turns off")
+                      #:areal{:kind :option :key :cover? :value false
+                              :on-partial-cover on-partial-cover})))
     (assoc opts
            :min-overlap     (fraction :min-overlap (:min-overlap opts))
            :min-cover       (fraction :min-cover (:min-cover opts))
@@ -298,6 +308,7 @@
   | `:on-partial-cover` | `:as-is`    | `:as-is`, `:scale` or `:nil`               |
   | `:min-overlap`      | `1e-9`      | a fraction in [0.0 1.0]                    |
   | `:min-cover`        | `1 - 1e-9`  | a fraction in [0.0 1.0]                    |
+  | `:cover?`           | `true`      | whether to compute `:areal/cover`           |
 
   EACH KEY IN `:quantities` IS THE PROPERTY TO WRITE AND ITS QUANTITY NAMES THE
   PROPERTIES TO READ. They are usually the same name, and for a `ratio` they
@@ -326,6 +337,30 @@
   thousandfold guess that looks exactly like an answer. It sits beside
   `:properties` rather than in it, so `:properties` holds the quantities and
   nothing else.
+
+  AND IT IS MOST OF THE COST. The cover is the area of the UNION of a target's
+  overlaps, which is one overlay per target on top of the intersections the
+  weighting needed anyway. Measured 2026-12-22 over the Santa Cruz fixture,
+  where a cell meets between four and forty-one blocks, it is 67% of the
+  runtime: 38.6 ms with it against 12.8 ms without. That share scales with how
+  many sources meet each target, so it is a property of the resolution ratio
+  rather than a constant; on a run where each target met about four sources it
+  was a far smaller part of 1.05 s.
+
+  `:cover? false` turns it off and leaves the key off the result, so its
+  absence is visible rather than a nil to interpret. `:on-partial-cover`
+  `:scale` and `:nil` both read the cover, so each refuses when it is off
+  instead of quietly turning it back on.
+
+  THE SUM OF THE OVERLAPS WOULD BE NEARLY FREE AND IS NOT THE SAME NUMBER. It
+  double-counts ground two sources share: two covering 0.6 and 0.55 of a target
+  with 0.3 in common sum to 1.15, clamp to 1.0, and report a target that is
+  genuinely 85% covered as covered, which is the one case `:nil` exists to
+  catch. Census geography partitions its parent so the sum would be exact for
+  blocks and tracts, and parcels, service territories and study areas overlap.
+  The cheap test for pairwise disjointness is envelope disjointness, and
+  adjacent blocks share a boundary, so their envelopes touch and the test
+  cannot certify the common case.
 
   WITHOUT `:targets` IT RETURNS A TRANSDUCER over targets, so a target sequence
   larger than memory can be apportioned without being held:

@@ -1,7 +1,9 @@
 {:paths ["src" "resources"]
  :deps {org.clojure/clojure {:mvn/version "1.12.8"}
-        ;; The whole of it: covers, disjoint, intersection, getArea, isEmpty,
-        ;; getGeometryType, getEnvelopeInternal, an STRtree and a UnaryUnionOp.
+        ;; The whole dependency. areal.geometry is the only namespace that
+        ;; reaches it: containment and disjointness, the intersection and its
+        ;; area, an envelope index and its queries, and a union for measuring
+        ;; cover.
         ;;
         ;; 1.18.1 is what this is built and tested against, not a floor it can
         ;; enforce: tools.deps has no version ranges, so a consumer pinning an

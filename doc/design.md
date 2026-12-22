@@ -22,11 +22,18 @@ The operation is the same in each case, and it is the whole of the library: for 
 ```clojure
 (require '[areal.core :as areal])
 
-(areal/apportion {:sources  blocks          ; [{:geometry g :properties {...}} ...]
-                  :targets  hexagons
-                  :quantity (areal/extensive :population)})
-;; => [{:geometry <target> :value 1532} ...]
+(areal/apportion {:sources    blocks        ; [{:geometry g :properties {...}} ...]
+                  :targets    hexagons      ; [{:geometry g} ...]
+                  :quantities {:population  (areal/extensive :population)
+                               :mean-income (areal/ratio :aggregate-income :households)}})
+;; => [{:geometry    <target>
+;;      :properties  {:population 1532.4 :mean-income 84000.0}
+;;      :areal/cover 1.0} ...]
 ```
+
+Each key in `:quantities` is the property to WRITE and its quantity names the properties to READ. They are usually the same name, and for a `ratio` they cannot be, which is what makes the map the right shape rather than a convenience. Properties in, properties out, so a caller whose maps already carry `:population` gets `:population` back without renaming anything.
+
+All the quantities move in one pass. The index, the candidate queries and the intersection geometries are what the work is and none of them depends on the quantity, so asking for several costs almost what asking for one costs.
 
 ## 3. The distinction the library exists to enforce
 
@@ -81,7 +88,7 @@ The library reads only the keys a quantity names, so what else sits in `:propert
 
 That is deliberate. `geo-grid`'s version of this takes `ovid.feature` maps and calls `aurelius.jts`, both pinned to git SHAs of one person's forks, which cannot appear in a published artifact's dependencies. Taking plain maps of JTS geometries leaves the feature abstraction to the caller: an ovid user calls `feature/geometry` and `feature/properties` on the way in and `feature/update-properties` on the way out, in four lines they own.
 
-The five JTS operations the current implementation needs are `covers`, `disjoint`, `intersects`, `intersection` and `getArea`, all methods on `org.locationtech.jts.geom.Geometry`. `aurelius.jts` wraps them and adds nothing this needs.
+The interop surface is containment, the intersection and its area, the index and its queries, and the guards around degenerate geometry. All of it goes through `areal.geometry`, so JTS sits behind one namespace rather than spread across the three that need it. `aurelius.jts` wraps part of that surface and adds nothing this needs.
 
 ## 6. Dependencies
 
@@ -89,13 +96,19 @@ Clojure and `org.locationtech.jts/jts-core`. Nothing else.
 
 That is what makes this publishable now. The geospatial stack design defers a general library behind PROJ; areal interpolation needs no projection, no database, no native code, so it does not sit behind that gate.
 
-JTS version: `getExteriorRing` changed its return type between 1.16 and 1.18, which bit a consumer of this family this month. Pin a floor rather than an exact version and state the floor in the README.
+JTS version: 1.18.1 is what this is built and tested against, and that is not a floor it can enforce. `tools.deps` has no version ranges, so a consumer pinning an older `jts-core` at top level wins and a floor stated in the README is a claim rather than a constraint.
+
+The version that matters to such a consumer is 1.17.1, where `Polygon.getExteriorRing` narrowed from `LineString` to `LinearRing`; 1.16.1 still returns `LineString`, checked against both jars 2026-12-22. Nothing here calls it, so the hazard is the consumer's own code, and it bit one in this family this month.
 
 ## 7. Correctness, and what the library will not pretend
 
-**AREAS ARE COMPUTED IN THE COORDINATE SYSTEM THE GEOMETRY ARRIVES IN.** JTS `getArea` is planar. In EPSG:4326 the result is square degrees, which vary with latitude, so a ratio of two such areas is near enough over a census block and wrong over a state. The library computes the ratio and says so; it does not reproject, because that is PROJ's job and PROJ is behind a gate. `areal.check/planar-area-warning` reports the latitude span of a target set so a caller can see when the assumption is thinning.
+**AREAS ARE COMPUTED IN THE COORDINATE SYSTEM THE GEOMETRY ARRIVES IN.** JTS `getArea` is planar. In EPSG:4326 the result is square degrees, which vary with latitude, so a ratio of two such areas is near enough over a census block and wrong over a state. The library computes the ratio and says so; it does not reproject, because that is PROJ's job and PROJ is behind a gate. `areal.check/planar-error-bound` reports the most a planar area ratio inside one polygon can be wrong, as a fraction of itself.
 
-**Slivers.** Two polygons sharing a boundary produce intersections of near-zero area from floating-point noise. A weight below `:min-weight`, default 1e-9, is dropped rather than contributing.
+THE SPAN THAT MATTERS IS EACH SOURCE POLYGON'S OWN, not the extent of the set. The weight is `area(source and target) / area(source)`, which involves only the source, so a continent-wide set of small blocks is fine and a single state-sized source is not. A target's own span bounds a different number, the error in its cover fraction.
+
+**Slivers, and why the threshold is not on the weight.** A threshold on the weight discards a correct contribution. A target lying wholly inside a much larger source has a weight that is tiny and fully determined: a target a few tens of meters across inside a source ten degrees on a side sits near 7e-10, which a 1e-9 default zeroes.
+
+So the test is `:min-overlap`, the overlap's area as a fraction of the SMALLER of the two polygons, which is CRS-independent. A sliver is small against both polygons; a small target wholly inside a large source reads 1.0 against the smaller and survives. An exactly shared boundary needs no threshold at all, since it yields a `LineString` of area exactly 0.0.
 
 **Truncation is the caller's.** `geo-grid` truncates an apportioned population to a long, which is right for people and wrong for income. The library returns a double and leaves rounding to the caller, who knows what the quantity is.
 
@@ -112,9 +125,9 @@ Reprojection, per section 7.
 | namespace | holds |
 |---|---|
 | `areal.core` | `apportion`, the quantity constructors, the weight constructors |
-| `areal.weight` | `area`, `dasymetric`, `by`, and the normalization rules |
+| `areal.weight` | the weightings, and the normalization rule they share |
 | `areal.geometry` | the JTS seam: reading a geometry off a map, the index and its queries, the overlap and its area, and extent |
-| `areal.check` | the planar-area warning, cover reports, and the sliver threshold |
+| `areal.check` | the planar error bound, cover reports, and the source diagnostics |
 
 `apportion` is the only entry point a first-time caller needs. It takes one map and returns a vector of targets with their apportioned values, in the order the targets arrived.
 
@@ -136,23 +149,17 @@ It also dissolves `geogrid-epv`. That issue is that H3 index production lives in
 
 The regression that guards the move already exists in shape: the apportioned total over the Santa Cruz test set is 12,583 across 25 cells, and the before-and-after comparison is the deliverable, the same way the us-census swap was proved by snapshotting 3,994 joined populations.
 
-## 11. Where this sits against the geo-library unification, which is TBD
+## 11. Where this sits against the geo-library unification
 
-**THE EXISTING PLAN PUTS AREAL INTERPOLATION SOMEWHERE ELSE, AND THAT HAS TO BE SETTLED BEFORE ANY OF THIS IS BUILT.**
+**THE PLAN NAMES THIS LIBRARY AS A DEPENDENCY.** `~/projects/acn/repo/definitions/doc/stack-design.md` is the family's geospatial plan, and its Scope section reads "Areal interpolation is a DEPENDENCY, not a namespace here: `com.dcj/areal`", with the core depending on it rather than containing it. That settles the question this section used to pose, and settles it in the direction this design took.
 
-`~/projects/acn/repo/definitions/doc/stack-design.md` is the family's geospatial plan. Its Scope section absorbs `ovid` whole, takes `intersects?`, `covers?`, `disjoint?`, `intersection` and `get-area` from `aurelius`, and then says areal interpolation comes in too, naming it generic and noting that only a literal property key makes the current implementation census-specific. So the unified core is already its designated home.
+The reason is the plan's own. It defers a general geospatial library behind PROJ, which `net.willcohen/proj` 0.1.0 did not clear as of 2026-12-07, and records that everything else such a library would offer is JTS plus plain Clojure and reachable without one. Areal interpolation is JTS and arithmetic, so it clears that gate by not needing what the gate is about.
 
-What that plan also records: modernizing `factual/geo` is about a dozen changed lines once `GeoCoord` becomes `LatLng` and `H3Core` becomes `H3CoreV3`, and the general library is deferred behind PROJ, which `net.willcohen/proj` 0.1.0 did not deliver as of 2026-12-07.
+**THE SEQUENCING RUNS THE OPPOSITE WAY.** The plan's rule is that an artifact cannot go public ahead of anything it depends on. The core will depend on this library, so `com.dcj/areal` on Clojars is the core's precondition rather than something waiting on the core to arrive.
 
-The two readings, and they lead to different work:
+Absorption later stays open. This takes plain maps and depends on nothing the core would not already have, and the plan's "a plain map satisfies it" is the same decision as section 5's no-feature-type. The two designs agree on the key as well as the shape, which they did not until 2026-12-22: this document said `:values` where the plan said `:properties`, and a caller holding an `ovid` feature would have met the rename at the call site with both documents claiming the shapes matched.
 
-**Absorbed.** Areal interpolation is a namespace of the unified core, sharing its protocols and its JTS predicates. One home, no duplication, and it waits for the core.
-
-**Separate, and depended on.** `com.dcj/areal` ships now against JTS alone, and the core depends on it when it arrives rather than containing it. That is consistent with the plan's own instinct to keep separate artifacts "so that the part which can rot is not in the part which cannot": this part cannot rot, since it is arithmetic over JTS and needs no PROJ, no database and no native code.
-
-The second is why this design exists as written. It is not obviously right, and the deciding question is whether the unified core will reach Clojars before anything needs areal interpolation in public.
-
-The five `aurelius` operations this needs are exactly the five the plan takes from `aurelius`, and the plan's "a plain map satisfies it" is the same decision as section 5's no-feature-type. So the two designs agree on substance and differ only on packaging. Nothing here forecloses absorption later.
+Modernizing `factual/geo` is about a dozen changed lines once `GeoCoord` becomes `LatLng` and `H3Core` becomes `H3CoreV3`. The unification itself is still TBD.
 
 ## 12. Plan
 

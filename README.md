@@ -86,7 +86,7 @@ Leave `:targets` out and `apportion` returns a transducer over them. The sources
 
 ## Requires
 
-Java 11 or later, Clojure, and JTS. Nothing else: no PROJ, no database, no native code.
+Clojure and JTS, which is the whole of it. CI runs the suite on Java 21 and 25.
 
 Built and tested against `org.locationtech.jts/jts-core` 1.18.1. tools.deps has no version ranges, so this cannot enforce a floor; a consumer pinning an older `jts-core` at top level wins. 1.17.1 is the version that matters to such a consumer, since `Polygon.getExteriorRing` narrowed from `LineString` to `LinearRing` there, and nothing in this library calls it.
 

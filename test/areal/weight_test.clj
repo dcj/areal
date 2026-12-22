@@ -12,7 +12,7 @@
     (let [opts {:sources [(source (rect 5 0 15 10) {:population 1000})]
                 :targets [(target cell)]
                 :quantities {:population (areal/extensive :population)}}]
-      (is (identical? weight/area areal/area))
+      (is (= weight/area areal/area))
       (is (= (areal/apportion opts)
              (areal/apportion (assoc opts :weight weight/area))
              (areal/apportion (assoc opts :weight areal/area)))))))
