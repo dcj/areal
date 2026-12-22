@@ -22,7 +22,7 @@ The operation is the same in each case, and it is the whole of the library: for 
 ```clojure
 (require '[areal.core :as areal])
 
-(areal/apportion {:sources  blocks          ; [{:geometry g :values {...}} ...]
+(areal/apportion {:sources  blocks          ; [{:geometry g :properties {...}} ...]
                   :targets  hexagons
                   :quantity (areal/extensive :population)})
 ;; => [{:geometry <target> :value 1532} ...]
@@ -71,7 +71,11 @@ A target's weights are normalized over the sources that intersect it, so a targe
 
 ## 5. The data shape
 
-**NO FEATURE TYPE.** A source is a map carrying `:geometry`, a JTS geometry, and `:values`, a map. A target is a map carrying `:geometry`. Anything else on either map is carried through untouched.
+**NO FEATURE TYPE.** A source is a map carrying `:geometry`, a JTS geometry, and `:properties`, a map. A target is a map carrying `:geometry`. Anything else on either map is carried through untouched.
+
+`:properties` RATHER THAN A NAME OF OUR OWN, because that is what the maps a caller already holds are keyed on. `ovid`'s `Featurelike` extends to a plain map as `{:geometry g :properties m}`, verified at `ovid/feature.clj:259-261`, and `geo.io/read-geojson` returns `{:geometry :properties}`, verified 2026-12-22. GeoJSON names it the same. So a feature a caller has is a source without a rename, which is what makes "a plain map satisfies it" true rather than nearly true.
+
+The library reads only the keys a quantity names, so what else sits in `:properties` is the caller's business.
 
 That is deliberate. `geo-grid`'s version of this takes `ovid.feature` maps and calls `aurelius.jts`, both pinned to git SHAs of one person's forks, which cannot appear in a published artifact's dependencies. Taking plain maps of JTS geometries leaves the feature abstraction to the caller: an ovid user calls `feature/geometry` and `feature/properties` on the way in and `feature/update-properties` on the way out, in four lines they own.
 

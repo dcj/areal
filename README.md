@@ -18,7 +18,7 @@ Nothing here is implemented yet. [doc/design.md](doc/design.md) is the specifica
 ```clojure
 (require '[areal.core :as areal])
 
-(areal/apportion {:sources  blocks       ; [{:geometry <JTS> :values {...}} ...]
+(areal/apportion {:sources  blocks       ; [{:geometry <JTS> :properties {...}} ...]
                   :targets  hexagons
                   :quantity (areal/extensive :population)})
 ```
