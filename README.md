@@ -6,22 +6,28 @@ SPDX-License-Identifier: MIT
 # areal
 
 [![Clojars Project](https://img.shields.io/clojars/v/com.dcj/areal.svg)](https://clojars.org/com.dcj/areal)
+[![cljdoc](https://cljdoc.org/badge/com.dcj/areal)](https://cljdoc.org/d/com.dcj/areal/CURRENT)
 [![md-docs](https://img.shields.io/badge/md--docs-included-green)](https://github.com/dcj/codox-md)
 [![build-provenance](https://img.shields.io/badge/build--provenance-included-blue)](https://github.com/dcj/build-provenance)
 
 Areal interpolation in Clojure: move a quantity from the polygons that carry it onto the polygons you want it on. Census population from blocks onto H3 cells, employment from tracts onto a noise contour, parcel valuations onto districts.
 
-Nothing here is implemented yet. [doc/design.md](doc/design.md) is the specification being built from.
-
-## What it is for
-
 ```clojure
 (require '[areal.core :as areal])
 
-(areal/apportion {:sources  blocks       ; [{:geometry <JTS> :properties {...}} ...]
-                  :targets  hexagons
-                  :quantity (areal/extensive :population)})
+(areal/apportion {:sources    blocks     ; [{:geometry <JTS> :properties {...}} ...]
+                  :targets    hexagons   ; [{:geometry <JTS>} ...]
+                  :quantities {:population  (areal/extensive :population)
+                               :jobs        (areal/extensive :jobs)
+                               :mean-income (areal/ratio :aggregate-income :households)}})
+;; => [{:geometry    <target>
+;;      :properties  {:population 1532.4 :jobs 210.0 :mean-income 84000.0}
+;;      :areal/cover 1.0} ...]
 ```
+
+A source is a plain map of a JTS geometry under `:geometry` and a map under `:properties`, which is what [`ovid`](https://github.com/willcohen/ovid)'s `Featurelike` extends a map to and what `geo.io/read-geojson` returns, so a feature you already hold is a source with no rename. A target is the same shape, and the apportioned quantities are merged into its `:properties`, where a source's came from, so a result is a source for the next apportionment. Targets come back in the order they arrived, carrying everything else they had.
+
+Each key in `:quantities` is the property to write and its quantity names the properties to read. They are usually the same name, and for a `ratio` they cannot be. All of them move in one pass: the index, the candidate queries and the intersection geometries are what the work is and none of them depends on the quantity. Measured 2026-12-22 over the Santa Cruz fixture, warmed, four quantities in one call cost 1.02 times one quantity where the same four as separate calls cost 4.0 times one.
 
 ## A quantity has a kind
 
@@ -33,11 +39,56 @@ Population is *extensive*: it sums over area, so half a tract holds about half o
 (areal/non-apportionable :median-income)         ; refuses, and says why
 ```
 
-The Census publishes `B19025` aggregate household income alongside `B11001` households for exactly this reason: a mean can be rebuilt after apportionment, where `B19013` median income cannot be apportioned at all.
+The Census publishes `B19025` aggregate household income alongside `B11001` households for exactly this reason: a mean can be rebuilt after apportionment, where `B19013` median income cannot be apportioned at all. [doc/quantity-kinds.md](doc/quantity-kinds.md) works through which to reach for and what the ratio reconstruction assumes.
+
+## Weights are normalized by the source
+
+Each source's weight is its own area fraction inside the target, `area(source ∩ target) / area(source)`. Weights are **not** normalized across the sources a target receives, so a target wholly containing two whole sources receives the sum of their values rather than a weighted mean of them. This is areal weighting, and it is what `tobler`'s `allocate_total=False` and the R `areal` package's `weight="total"` compute. A caller arriving from `tobler`'s default, which instead restricts each source to the part the target layer covers, will get different numbers here.
+
+The weighting is a parameter, so a scheme that reads an ancillary layer can be dropped in without changing the call: pass `(areal/by f)` for a function of a source and a target, or extend `areal.weight/Weighting` through metadata where the scheme needs to do its setup once.
+
+## What a target's sources do not cover
+
+`:on-partial-cover` chooses, because the method has no answer and only the caller knows the question. `:as-is` returns what the covered part holds. `:scale` extends the covered part's density over the whole target. `:nil` returns nil below `:min-cover`.
+
+Every result carries `:areal/cover`, the fraction of the target its sources reached, because a value cannot be judged without it: a 0.0 at cover 1.0 means nobody lives there, and a 0.0 at cover 0.0 means nothing is known. It sits beside `:properties` rather than in it, so `:properties` holds the quantities and nothing else.
+
+## Over more targets than fit in memory
+
+Leave `:targets` out and `apportion` returns a transducer over them. The sources are indexed once when it is built, and the index is read-only after that, so one transducer serves any number of reductions.
+
+```clojure
+(transduce (comp (areal/apportion {:sources blocks
+                                   :quantities {:population (areal/extensive :population)}})
+                 (map #(-> % :properties :population)))
+           + 0.0
+           hexagons)
+```
+
+`areal.check/cover` takes the same shape.
+
+## Before trusting a result
+
+`areal.check` answers what apportionment cannot, since a number out of a weighted sum looks the same whether or not the weights meant anything: `planar-area-warning` and `planar-error-bound` for how much the planar areas cost, `cover` for what the sources reached, `degenerate-sources` for geometry that cannot carry a weight, and `overlapping-sources` for sources that would double-count their quantity.
+
+## Areas are planar
+
+`getArea` is planar, and the library computes it in whatever coordinate system the geometry arrives in rather than reprojecting. In a geographic system that is square degrees, which vary with latitude, so a ratio of two of them is near enough over a census block and wrong over a state. The error is bounded by each polygon's *own* latitude span, not by the extent of the set, which is why ten thousand blocks spread across a continent are fine and one state-sized source is not:
+
+| a source spanning  | at latitude | the weight is off by up to |
+|--------------------|-------------|----------------------------|
+| 0.003°, a block    | 37°         | 0.002%                     |
+| 1°, a county       | 37°         | 0.7%                       |
+| 10°                | 40°         | 7.6%                       |
+| 15°                | 80°         | 75%                        |
+
+`areal.check/planar-error-bound` computes it for a geometry you hold, and `planar-area-warning` reports the polygons past a tolerance that defaults to one percent.
 
 ## Requires
 
-Java 11 or later, and nothing but JTS. Areas are computed in whatever coordinate system the geometry arrives in; see the design document on what that means at latitude.
+Java 11 or later, Clojure, and JTS. Nothing else: no PROJ, no database, no native code.
+
+Built and tested against `org.locationtech.jts/jts-core` 1.18.1. tools.deps has no version ranges, so this cannot enforce a floor; a consumer pinning an older `jts-core` at top level wins. 1.17.1 is the version that matters to such a consumer, since `Polygon.getExteriorRing` narrowed from `LineString` to `LinearRing` there, and nothing in this library calls it.
 
 ## License
 

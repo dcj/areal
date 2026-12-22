@@ -67,7 +67,9 @@ The weight is therefore a parameter:
 
 `area` ships in 0.1.0. `dasymetric` is 0.2.0 and is the reason the weight is a parameter from the start: distributing by land cover, building footprints or road length is the standard improvement and it changes no other part of the call.
 
-A target's weights are normalized over the sources that intersect it, so a target the sources do not cover returns what the covered part gives rather than silently scaling up. Whether that is right depends on the question, so `:on-partial-cover` chooses: `:as-is`, `:scale`, or `:nil`.
+A WEIGHT IS NORMALIZED BY THE SOURCE, NOT BY THE TARGET. It is the share of that source's own area lying in the target, `area(source and target) / area(source)`, and nothing divides by what the target receives, so a target wholly containing two whole sources gets the sum of their values. Dividing by the target's overlaps instead returns a weighted MEAN of the source values, which is the right arithmetic for a density and the wrong arithmetic for a count; `areal.core` refuses to apportion a density at all, so this is the only normalization the library has. In the literature the property this buys is called mass preserving.
+
+A target the sources do not cover returns what the covered part gives rather than silently scaling up. Whether that is right depends on the question, so `:on-partial-cover` chooses: `:as-is`, `:scale`, or `:nil`. `:scale` multiplies every weight by `1 / cover`; the scaled weights do not sum to one and it is not a normalization.
 
 ## 5. The data shape
 
@@ -111,11 +113,18 @@ Reprojection, per section 7.
 |---|---|
 | `areal.core` | `apportion`, the quantity constructors, the weight constructors |
 | `areal.weight` | `area`, `dasymetric`, `by`, and the normalization rules |
+| `areal.geometry` | the JTS seam: reading a geometry off a map, the index and its queries, the overlap and its area, and extent |
 | `areal.check` | the planar-area warning, cover reports, and the sliver threshold |
 
 `apportion` is the only entry point a first-time caller needs. It takes one map and returns a vector of targets with their apportioned values, in the order the targets arrived.
 
-**A SPATIAL INDEX IS PART OF 0.1.0, NOT AN OPTIMIZATION OF IT.** The existing implementation is O(targets x sources) in geometry tests and its own docstring records minutes over a county at H3 resolution 8. A library that ships without an index ships something unusable at the scale it exists for. JTS supplies `STRtree`; the sources go in it once and each target queries its envelope. `covers?` and `disjoint?` stay as fast paths inside the candidate set.
+`areal.geometry` is public because the other three require it: every call into JTS goes through it, so the dependency sits behind one namespace. The alternative was the same JTS calls written out in three places, or a cycle between `areal.core` and `areal.check`.
+
+**A SPATIAL INDEX IS PART OF 0.1.0, NOT AN OPTIMIZATION OF IT.** The existing implementation is O(targets x sources) in geometry tests, and the measured curve is that and nothing better: 1,012 H3 resolution-8 cells against 86,365 census blocks took 12.8 s, and 8,056 cells against the same blocks took 101.6 s. Eight times the targets, eight times the cost, on an Apple M4 Max, measured 2026-12-22.
+
+So county scale is seconds and the index is about the scale above it. Resolution 9 is seven cells for every cell at 8, which on the measured linearity projects the same area to roughly twelve minutes; that is arithmetic on the two figures above rather than a third measurement. A caller who moves one quantity onto a finer grid is the caller this library exists for, and the naive form makes them wait in proportion to the product.
+
+JTS supplies `STRtree`; the sources go in it once and each target queries its envelope. `covers?` and `disjoint?` stay as fast paths inside the candidate set.
 
 This follows `doc/stack-design.md` in `org.aircraft-noise/definitions`, which reaches the same conclusion for the same reason.
 

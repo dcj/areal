@@ -1,8 +1,15 @@
 {:paths ["src" "resources"]
  :deps {org.clojure/clojure {:mvn/version "1.12.8"}
-        ;; The whole of it. Five Geometry methods and an STRtree.
-        ;; 1.18.1 is a floor: getExteriorRing returns LinearRing from here on,
-        ;; and a consumer built against 1.16 throws NoSuchMethodError.
+        ;; The whole of it: covers, disjoint, intersection, getArea, isEmpty,
+        ;; getGeometryType, getEnvelopeInternal, an STRtree and a UnaryUnionOp.
+        ;;
+        ;; 1.18.1 is what this is built and tested against, not a floor it can
+        ;; enforce: tools.deps has no version ranges, so a consumer pinning an
+        ;; older jts-core at top level wins. The version that matters to such a
+        ;; consumer is 1.17.1, where Polygon.getExteriorRing narrowed from
+        ;; LineString to LinearRing; 1.16.1 still returns LineString, checked
+        ;; against both jars 2026-12-22. Nothing here calls it, so the hazard is
+        ;; the consumer's own code, not this library's.
         org.locationtech.jts/jts-core {:mvn/version "1.18.1"}}
 
  :aliases {:dev {:extra-paths ["dev"]}
@@ -24,6 +31,8 @@
                    :main-opts ["-m" "nrepl.cmdline"
                                "--middleware" "[cider.nrepl/cider-middleware]"]}
 
+           ;; data.csv reads the Santa Cruz fixture and ships in nothing.
            :test {:extra-paths ["test" "test/resources"]
-                  :extra-deps {lambdaisland/kaocha {:mvn/version "1.91.1392"}}
+                  :extra-deps {lambdaisland/kaocha {:mvn/version "1.91.1392"}
+                               org.clojure/data.csv {:mvn/version "1.1.0"}}
                   :main-opts ["-m" "kaocha.runner" "--config-file" "tests.edn"]}}}
