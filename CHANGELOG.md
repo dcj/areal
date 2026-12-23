@@ -9,6 +9,10 @@ Notable changes to [`com.dcj/areal`](https://clojars.org/com.dcj/areal). The for
 
 ## [Unreleased]
 
+### Changed
+
+- **The bundled design document drops its migration plan and its build plan.** `doc/design.md` ships inside the jar, under `docs/com.dcj/areal/guides/`, so every section in it is served to whoever reads the library's documentation. One was a single consumer's migration: which of its functions leave its repository, a defect in its pipeline, and figures from other projects. The other was the numbered plan for building this library, done since 0.1.0, enumerating test cases the test suite now holds and regenerates. No source file changed.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added
